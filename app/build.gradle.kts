@@ -5,10 +5,10 @@ android {
     namespace = "com.i1co.ipdfreader"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.i1co.ipdfreader"
+        applicationId = "com.i1co.ipdfreader.external"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
+        versionCode = 1
         versionName = "1.0.1"
     }
     buildFeatures { buildConfig = true }
