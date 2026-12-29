@@ -1,10 +1,22 @@
 package com.i1co.ipdfreader
 
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.github.barteksc.pdfviewer.PDFView
 import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
 
@@ -15,18 +27,271 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
     private var documentUri = ""
     private var documentName = "PDF"
     private var currentPage = 0
+    private var pageCount = 0
+
+    private val ink = Color.rgb(25, 37, 50)
+    private val toolbarColor = Color.rgb(29, 43, 57)
+    private val pageArea = Color.rgb(236, 240, 244)
+    private val accent = Color.rgb(91, 151, 218)
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState); history = PdfHistory(this)
+        super.onCreate(savedInstanceState)
+        history = PdfHistory(this)
         documentUri = intent.getStringExtra("uri") ?: run { finish(); return }
-        documentName = intent.getStringExtra("name") ?: "PDF"; currentPage = intent.getIntExtra("page", 0)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFFE9EDF2.toInt()) }
-        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(12, 4, 12, 4); setBackgroundColor(0xFF0A3D7A.toInt()) }
-        bar.addView(ImageButton(this).apply { setImageResource(android.R.drawable.ic_media_previous); setBackgroundColor(0x00000000); setOnClickListener { finish() } }, LinearLayout.LayoutParams(48, 48))
-        bar.addView(TextView(this).apply { text = documentName; textSize = 15f; maxLines = 1; setTextColor(-1) }, LinearLayout.LayoutParams(0, -2, 1f))
-        pageLabel = TextView(this).apply { textSize = 13f; setTextColor(-1) }; bar.addView(pageLabel)
-        root.addView(bar); pdf = PDFView(this, null); root.addView(pdf, LinearLayout.LayoutParams(-1, 0, 1f)); setContentView(root)
-        pdf.fromUri(Uri.parse(documentUri)).defaultPage(currentPage).enableSwipe(true).swipeHorizontal(false).enableDoubletap(true).enableAnnotationRendering(true).onPageChange(this).onLoad { count -> pageLabel.text = "${currentPage + 1} / $count" }.onError { Toast.makeText(this, "Không thể đọc tệp PDF", Toast.LENGTH_LONG).show(); finish() }.load()
+        documentName = intent.getStringExtra("name") ?: "Tài liệu PDF"
+        currentPage = intent.getIntExtra("page", 0).coerceAtLeast(0)
+
+        // Android 15+ draws edge-to-edge by default. Keep system bars visible,
+        // then inset the app content so the toolbar never overlaps status icons.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ink)
+            clipToPadding = false
+        }
+
+        // Top toolbar: back, readable file title, page counter, overflow menu.
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            setBackgroundColor(toolbarColor)
+        }
+
+        val backButton = textControl("‹", "Quay lại", 30f).apply {
+            setOnClickListener { finish() }
+        }
+        toolbar.addView(backButton, LinearLayout.LayoutParams(dp(44), dp(54)))
+
+        val title = TextView(this).apply {
+            text = documentName
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            contentDescription = "Tài liệu: $documentName"
+        }
+        toolbar.addView(title, LinearLayout.LayoutParams(0, dp(54), 1f))
+
+        pageLabel = TextView(this).apply {
+            text = "— / —"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            background = rounded(toolbarColor.lighten(18), dp(8))
+            contentDescription = "Chọn trang"
+            setOnClickListener { showPageDialog() }
+        }
+        toolbar.addView(pageLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+            marginEnd = dp(4)
+        })
+
+        val menuButton = textControl("⋮", "Tùy chọn", 25f)
+        toolbar.addView(menuButton, LinearLayout.LayoutParams(dp(42), dp(54)))
+        menuButton.setOnClickListener { showReaderMenu(menuButton) }
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(54)))
+
+        // The document gets all remaining space; controls are kept outside its canvas.
+        pdf = PDFView(this, null).apply {
+            setBackgroundColor(pageArea)
+            setMinZoom(1f)
+            setMidZoom(1.75f)
+            setMaxZoom(4f)
+        }
+        root.addView(pdf, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // A separate, compact control strip stays above Samsung's navigation bar.
+        val bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setBackgroundColor(toolbarColor)
+        }
+        val previous = bottomControl("‹  TRANG TRƯỚC") {
+            if (pageCount > 0 && currentPage > 0) pdf.jumpTo(currentPage - 1, true)
+        }
+        val fit = bottomControl("VỪA KHÍT") { pdf.resetZoomWithAnimation() }
+        val next = bottomControl("TRANG SAU  ›") {
+            if (pageCount > 0 && currentPage < pageCount - 1) pdf.jumpTo(currentPage + 1, true)
+        }
+        bottomBar.addView(previous, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(4) })
+        bottomBar.addView(fit, LinearLayout.LayoutParams(0, dp(46), 0.82f).apply { marginHorizontal = dp(4) })
+        bottomBar.addView(next, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(4) })
+        root.addView(bottomBar, LinearLayout.LayoutParams(-1, dp(56)))
+
+        // Insets on all four edges keep status/navigation/cutout areas clear.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val safe = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            windowInsets
+        }
+        setContentView(root)
+        ViewCompat.requestApplyInsets(root)
+
+        pdf.fromUri(Uri.parse(documentUri))
+            .defaultPage(currentPage)
+            .enableSwipe(true)
+            .swipeHorizontal(false)
+            .enableDoubletap(true)
+            .enableAnnotationRendering(true)
+            .onPageChange(this)
+            .onLoad { count ->
+                pageCount = count
+                updatePageLabel()
+            }
+            .onError {
+                Toast.makeText(this, "Không thể đọc tệp PDF", Toast.LENGTH_LONG).show()
+                finish()
+            }
+            .load()
     }
-    override fun onPageChanged(page: Int, pageCount: Int) { currentPage = page; if (::pageLabel.isInitialized) pageLabel.text = "${page + 1} / $pageCount"; history.save(documentUri, documentName, page) }
-    override fun onPause() { if (::history.isInitialized && documentUri.isNotEmpty()) history.save(documentUri, documentName, currentPage); super.onPause() }
+
+    private fun updatePageLabel() {
+        if (::pageLabel.isInitialized) {
+            val shown = if (pageCount > 0) currentPage + 1 else 0
+            pageLabel.text = "$shown / $pageCount"
+        }
+    }
+
+    private fun showReaderMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add(0, 1, 0, "Đi tới trang")
+        menu.menu.add(0, 2, 1, "Thông tin tài liệu")
+        menu.menu.add(0, 3, 2, "Chia sẻ PDF")
+        menu.menu.add(0, 4, 3, "Đóng tài liệu")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> showPageDialog()
+                2 -> showDocumentInfo()
+                3 -> shareDocument()
+                4 -> finish()
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun showPageDialog() {
+        if (pageCount <= 0) return
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText((currentPage + 1).toString())
+            selectAll()
+            hint = "Số trang"
+            textSize = 18f
+        }
+        val holder = LinearLayout(this).apply {
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Đi tới trang")
+            .setMessage("Nhập số trang từ 1 đến $pageCount")
+            .setView(holder)
+            .setNegativeButton("HỦY", null)
+            .setPositiveButton("ĐI ĐẾN", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val requested = input.text.toString().toIntOrNull()
+                if (requested == null || requested !in 1..pageCount) {
+                    input.error = "Nhập số trang từ 1 đến $pageCount"
+                } else {
+                    pdf.jumpTo(requested - 1, true)
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showDocumentInfo() {
+        val details = buildString {
+            append("Tên tệp: $documentName\n")
+            append("Số trang: ${if (pageCount > 0) pageCount else "Đang tải"}\n")
+            append("Trang hiện tại: ${if (pageCount > 0) currentPage + 1 else "—"}")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Thông tin tài liệu")
+            .setMessage(details)
+            .setPositiveButton("ĐÓNG", null)
+            .show()
+    }
+
+    private fun shareDocument() {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, Uri.parse(documentUri))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Chia sẻ tài liệu PDF"))
+    }
+
+    override fun onPageChanged(page: Int, totalPages: Int) {
+        currentPage = page.coerceAtLeast(0)
+        pageCount = totalPages
+        updatePageLabel()
+        history.save(documentUri, documentName, currentPage)
+    }
+
+    override fun onPause() {
+        if (::history.isInitialized && documentUri.isNotEmpty()) {
+            history.save(documentUri, documentName, currentPage)
+        }
+        super.onPause()
+    }
+
+    private fun textControl(label: String, description: String, size: Float): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = size
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = description
+            background = android.graphics.drawable.SelectorDrawableCompat.ripple(toolbarColor)
+            isClickable = true
+            isFocusable = true
+        }
+    }
+
+    private fun bottomControl(label: String, action: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
+            background = rounded(toolbarColor.lighten(12), dp(9))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius.toFloat()
+    }
+
+    private fun Int.lighten(amount: Int): Int {
+        val r = (Color.red(this) + amount).coerceAtMost(255)
+        val g = (Color.green(this) + amount).coerceAtMost(255)
+        val b = (Color.blue(this) + amount).coerceAtMost(255)
+        return Color.rgb(r, g, b)
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
