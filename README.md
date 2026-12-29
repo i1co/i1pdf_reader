@@ -1,6 +1,6 @@
 # IPDF reader
 
-Ứng dụng Android đọc PDF cá nhân, tên hiển thị **IPDF reader**.
+Ứng dụng Android đọc PDF cá nhân, tên hiển thị **IPDF reader (Mới)** trong bản thử nghiệm nhận tệp từ ứng dụng ngoài. Bản này dùng applicationId riêng để cài song song, không ghi đè dữ liệu của bản IPDF reader đang dùng.
 
 ## Chức năng
 - Chọn và mở tệp PDF bằng bộ chọn tài liệu hệ thống Android.
