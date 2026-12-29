@@ -1,6 +1,6 @@
 # IPDF reader
 
-Ứng dụng Android đọc PDF cá nhân, tên hiển thị **IPDF reader (Mới)** trong bản thử nghiệm nhận tệp từ ứng dụng ngoài. Bản này dùng applicationId riêng để cài song song, không ghi đè dữ liệu của bản IPDF reader đang dùng.
+Ứng dụng Android đọc PDF cá nhân, tên hiển thị **IPDF reader (Chọn chữ)** trong bản thử nghiệm có chọn/copy văn bản PDF; dùng applicationId riêng để cài song song và không ghi đè dữ liệu của các bản IPDF reader trước. Bản này dùng applicationId riêng để cài song song, không ghi đè dữ liệu của bản IPDF reader đang dùng.
 
 ## Chức năng
 - Chọn văn bản PDF bằng cách nhấn giữ, kéo tay nắm để mở rộng/thu hẹp vùng chọn, sau đó chạm **Sao chép**.
