@@ -121,12 +121,12 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
         val previous = bottomControl("‹  TRANG TRƯỚC") {
             if (pageCount > 0 && currentPage > 0) pdf.jumpTo(currentPage - 1, true)
         }
-        val fit = bottomControl("VỪA KHÍT") { pdf.resetZoomWithAnimation() }
+        val fit = bottomControl("VỪA KHÍT") { pdf.resetZoom() }
         val next = bottomControl("TRANG SAU  ›") {
             if (pageCount > 0 && currentPage < pageCount - 1) pdf.jumpTo(currentPage + 1, true)
         }
         bottomBar.addView(previous, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(4) })
-        bottomBar.addView(fit, LinearLayout.LayoutParams(0, dp(46), 0.82f).apply { marginHorizontal = dp(4) })
+        bottomBar.addView(fit, LinearLayout.LayoutParams(0, dp(46), 0.82f).apply { marginStart = dp(4); marginEnd = dp(4) })
         bottomBar.addView(next, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(4) })
         root.addView(bottomBar, LinearLayout.LayoutParams(-1, dp(56)))
 
@@ -261,7 +261,7 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             contentDescription = description
-            background = android.graphics.drawable.SelectorDrawableCompat.ripple(toolbarColor)
+            background = SelectorDrawableCompat.ripple(toolbarColor)
             isClickable = true
             isFocusable = true
         }
