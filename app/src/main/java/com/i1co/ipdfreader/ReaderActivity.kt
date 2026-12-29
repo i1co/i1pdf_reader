@@ -1,6 +1,7 @@
 package com.i1co.ipdfreader
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -20,8 +21,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.github.barteksc.pdfviewer.PDFView
-import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
+import com.infomaniak.lib.pdfview.PDFView
+import com.infomaniak.lib.pdfview.listener.OnPageChangeListener
 
 class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
     private lateinit var pdf: PDFView
@@ -143,6 +144,13 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
             .swipeHorizontal(false)
             .enableDoubletap(true)
             .enableAnnotationRendering(true)
+            .enableTextSelection(true)
+            .selectionHandleColor(Color.rgb(91, 151, 218))
+            .selectionHighlightColor(Color.argb(88, 91, 151, 218))
+            .selectionPopupBackgroundColor(toolbarColor)
+            .selectionPopupTextColor(Color.WHITE)
+            .selectionPopupText("Sao chép")
+            .onSelectionAction { selectedText -> copySelectedText(selectedText) }
             .onPageChange(this)
             .onLoad { count ->
                 pageCount = count
@@ -236,6 +244,16 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
         return name?.takeIf { it.isNotBlank() }
             ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
             ?: "Tài liệu PDF"
+    }
+
+    private fun copySelectedText(selectedText: String) {
+        if (selectedText.isEmpty()) {
+            Toast.makeText(this, "Không có văn bản để sao chép", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(documentName, selectedText))
+        Toast.makeText(this, "Đã sao chép văn bản", Toast.LENGTH_SHORT).show()
     }
 
     private fun updatePageLabel() {

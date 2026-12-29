@@ -3,6 +3,9 @@
 Ứng dụng Android đọc PDF cá nhân, tên hiển thị **IPDF reader (Mới)** trong bản thử nghiệm nhận tệp từ ứng dụng ngoài. Bản này dùng applicationId riêng để cài song song, không ghi đè dữ liệu của bản IPDF reader đang dùng.
 
 ## Chức năng
+- Chọn văn bản PDF bằng cách nhấn giữ, kéo tay nắm để mở rộng/thu hẹp vùng chọn, sau đó chạm **Sao chép**.
+- Sao chép văn bản đã chọn vào clipboard Android để dán sang Zalo, WeChat, email hoặc ứng dụng khác.
+- Chọn chữ áp dụng cho PDF có lớp văn bản thực; trang chỉ chứa hình quét cần OCR và không được tự nhận dạng chữ trong tính năng này.
 - Chọn và mở tệp PDF bằng bộ chọn tài liệu hệ thống Android.
 - Nhận file PDF từ ứng dụng khác bằng **Open with / Mở bằng IPDF reader**.
 - Hỗ trợ Intent `ACTION_VIEW`, `ACTION_SEND` và `ACTION_SEND_MULTIPLE` với MIME `application/pdf`.
@@ -32,7 +35,7 @@ GitHub Actions tự chạy khi push lên `main` hoặc chọn **Actions → Buil
 Sau khi workflow thành công, tải artifact **IPDF-reader-debug** và giải nén APK.
 
 ## Thư viện
-- [Android PdfViewer](https://github.com/mhiew/AndroidPdfViewer) (Apache-2.0)
+- [Infomaniak Android PDF Viewer](https://github.com/Infomaniak/android-pdfview) 3.2.18 (Apache-2.0), bổ sung text selection trên nền PDFium.
 - AndroidX / Material Components / AndroidX FileProvider
 
 ## Logo
