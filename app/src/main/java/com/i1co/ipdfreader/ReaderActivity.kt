@@ -1,12 +1,15 @@
 package com.i1co.ipdfreader
 
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -32,14 +35,11 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
     private val ink = Color.rgb(25, 37, 50)
     private val toolbarColor = Color.rgb(29, 43, 57)
     private val pageArea = Color.rgb(236, 240, 244)
-    private val accent = Color.rgb(91, 151, 218)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         history = PdfHistory(this)
-        documentUri = intent.getStringExtra("uri") ?: run { finish(); return }
-        documentName = intent.getStringExtra("name") ?: "Tài liệu PDF"
-        currentPage = intent.getIntExtra("page", 0).coerceAtLeast(0)
+        if (!resolveDocumentIntent(intent)) return
 
         // Android 15+ draws edge-to-edge by default. Keep system bars visible,
         // then inset the app content so the toolbar never overlaps status icons.
@@ -58,7 +58,6 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
             clipToPadding = false
         }
 
-        // Top toolbar: back, readable file title, page counter, overflow menu.
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -102,7 +101,6 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
         menuButton.setOnClickListener { showReaderMenu(menuButton) }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(54)))
 
-        // The document gets all remaining space; controls are kept outside its canvas.
         pdf = PDFView(this, null).apply {
             setBackgroundColor(pageArea)
             setMinZoom(1f)
@@ -111,7 +109,6 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
         }
         root.addView(pdf, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // A separate, compact control strip stays above Samsung's navigation bar.
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -130,7 +127,6 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
         bottomBar.addView(next, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(4) })
         root.addView(bottomBar, LinearLayout.LayoutParams(-1, dp(56)))
 
-        // Insets on all four edges keep status/navigation/cutout areas clear.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val safe = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -157,6 +153,89 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
                 finish()
             }
             .load()
+    }
+
+    /**
+     * Supports both the app's own explicit intent and PDF intents sent by other apps.
+     * Incoming content:// documents are copied into private storage so history remains
+     * valid even after the sender's temporary URI permission expires.
+     */
+    private fun resolveDocumentIntent(sourceIntent: Intent): Boolean {
+        val ownUri = sourceIntent.getStringExtra("uri")
+        if (!ownUri.isNullOrBlank()) {
+            documentUri = ownUri
+            documentName = sourceIntent.getStringExtra("name") ?: "Tài liệu PDF"
+            currentPage = sourceIntent.getIntExtra("page", 0).coerceAtLeast(0)
+            return true
+        }
+
+        val sourceUri = extractIncomingUri(sourceIntent)
+        if (sourceUri == null) {
+            Toast.makeText(this, "Không nhận được tệp PDF từ ứng dụng nguồn", Toast.LENGTH_LONG).show()
+            finish()
+            return false
+        }
+
+        documentName = queryDisplayName(sourceUri)
+        currentPage = 0
+        return try {
+            val privateUri = PdfImportStore.copyIntoAppStorage(this, sourceUri)
+            documentUri = privateUri.toString()
+            history.save(documentUri, documentName, currentPage)
+            true
+        } catch (error: Exception) {
+            Toast.makeText(
+                this,
+                "Không thể nhập PDF: ${error.localizedMessage ?: "không có quyền đọc tệp"}",
+                Toast.LENGTH_LONG
+            ).show()
+            finish()
+            false
+        }
+    }
+
+    private fun extractIncomingUri(sourceIntent: Intent): Uri? {
+        val firstClipUri = sourceIntent.clipData
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.uri
+
+        return when (sourceIntent.action) {
+            Intent.ACTION_VIEW -> sourceIntent.data ?: firstClipUri
+            Intent.ACTION_SEND -> getSharedUri(sourceIntent) ?: firstClipUri ?: sourceIntent.data
+            Intent.ACTION_SEND_MULTIPLE -> getSharedUris(sourceIntent)?.firstOrNull() ?: firstClipUri
+            else -> sourceIntent.data ?: firstClipUri
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getSharedUri(sourceIntent: Intent): Uri? {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            sourceIntent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            sourceIntent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getSharedUris(sourceIntent: Intent): ArrayList<Uri>? {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            sourceIntent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            sourceIntent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        var name: String? = null
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) name = cursor.getString(0)
+            }
+        } catch (_: Exception) { }
+        return name?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "Tài liệu PDF"
     }
 
     private fun updatePageLabel() {
@@ -232,9 +311,11 @@ class ReaderActivity : AppCompatActivity(), OnPageChangeListener {
     }
 
     private fun shareDocument() {
+        val uri = Uri.parse(documentUri)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, Uri.parse(documentUri))
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(contentResolver, documentName, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, "Chia sẻ tài liệu PDF"))
