@@ -23,7 +23,7 @@ class MainActivity : AppCompatActivity() {
         history = PdfHistory(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(12)); setBackgroundColor(0xFFF5F7FA.toInt()) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(TextView(this).apply { text = "PDF"; textSize = 17f; setTextColor(-1); gravity = Gravity.CENTER; setBackgroundColor(0xFF0A3D7A.toInt()); setPadding(dp(13), dp(12), dp(13), dp(12)) })
+        header.addView(ImageView(this).apply { setImageResource(R.drawable.alasy_logo); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(56), dp(56)))
         val title = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
         title.addView(TextView(this).apply { text = "IPDF reader"; textSize = 23f; setTextColor(0xFF172B4D.toInt()); setTypeface(null, 1) })
         title.addView(TextView(this).apply { text = "Trình đọc PDF cá nhân"; textSize = 13f; setTextColor(0xFF68778D.toInt()) })
